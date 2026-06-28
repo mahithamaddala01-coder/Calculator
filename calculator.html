@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple Calculator</title>
+  <style>
+    /* ── Reset & base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f0f0ed;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    /* ── Calculator shell ── */
+    .calc {
+      background: #ffffff;
+      border: 1px solid #d6d4cc;
+      border-radius: 20px;
+      padding: 1.5rem;
+      width: 300px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.10);
+    }
+
+    /* ── Display ── */
+    .display {
+      background: #f7f6f2;
+      border: 1px solid #e0ddd5;
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+      text-align: right;
+      min-height: 80px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+
+    .display .expr {
+      font-size: 13px;
+      color: #9b9890;
+      font-family: "SF Mono", "Fira Mono", monospace;
+      min-height: 18px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .display .val {
+      font-size: 32px;
+      font-weight: 500;
+      color: #1a1a18;
+      font-family: "SF Mono", "Fira Mono", monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ── Button grid ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid #d6d4cc;
+      border-radius: 10px;
+      height: 60px;
+      font-size: 17px;
+      font-weight: 500;
+      cursor: pointer;
+      background: #f7f6f2;
+      color: #1a1a18;
+      transition: background 0.1s, transform 0.08s;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    .btn:hover  { background: #eeede8; }
+    .btn:active { transform: scale(0.94); background: #e4e3dd; }
+
+    /* Operator buttons */
+    .btn.op {
+      background: #e8f0fb;
+      color: #1a56c4;
+      border-color: #c3d4f5;
+    }
+    .btn.op:hover  { background: #c3d4f5; }
+    .btn.op:active { background: #a8bfee; }
+
+    /* Equals button */
+    .btn.eq {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+    }
+    .btn.eq:hover  { background: #1d4ed8; }
+    .btn.eq:active { background: #1e40af; }
+
+    /* Clear / utility buttons */
+    .btn.clr {
+      background: #fde8e8;
+      color: #b91c1c;
+      border-color: #fca5a5;
+    }
+    .btn.clr:hover  { background: #fca5a5; }
+    .btn.clr:active { background: #f87171; }
+
+    /* Zero button spans 2 columns */
+    .btn.span2 { grid-column: span 2; }
+  </style>
+</head>
+<body>
+
+  <div class="calc">
+    <div class="display">
+      <div class="expr" id="expr"></div>
+      <div class="val"  id="val">0</div>
+    </div>
+
+    <div class="grid">
+      <!-- Row 1 -->
+      <button class="btn clr" onclick="clr()">AC</button>
+      <button class="btn clr" onclick="tog()">+/−</button>
+      <button class="btn clr" onclick="pct()">%</button>
+      <button class="btn op"  onclick="op('/')">÷</button>
+
+      <!-- Row 2 -->
+      <button class="btn" onclick="num('7')">7</button>
+      <button class="btn" onclick="num('8')">8</button>
+      <button class="btn" onclick="num('9')">9</button>
+      <button class="btn op" onclick="op('×')">×</button>
+
+      <!-- Row 3 -->
+      <button class="btn" onclick="num('4')">4</button>
+      <button class="btn" onclick="num('5')">5</button>
+      <button class="btn" onclick="num('6')">6</button>
+      <button class="btn op" onclick="op('−')">−</button>
+
+      <!-- Row 4 -->
+      <button class="btn" onclick="num('1')">1</button>
+      <button class="btn" onclick="num('2')">2</button>
+      <button class="btn" onclick="num('3')">3</button>
+      <button class="btn op" onclick="op('+')">+</button>
+
+      <!-- Row 5 -->
+      <button class="btn span2" onclick="num('0')">0</button>
+      <button class="btn" onclick="dot()">.</button>
+      <button class="btn eq"   onclick="eq()">=</button>
+    </div>
+  </div>
+
+  <script>
+    // ── State ──────────────────────────────────────────────────────────────
+    let cur        = '0';   // current number being entered
+    let prev       = '';    // previous operand
+    let operator   = '';    // pending operator
+    let justEvaled = false; // true right after pressing =
+
+    // ── DOM refs ───────────────────────────────────────────────────────────
+    const valEl  = document.getElementById('val');
+    const exprEl = document.getElementById('expr');
+
+    // ── Helpers ────────────────────────────────────────────────────────────
+    function updateDisplay() {
+      valEl.textContent = cur;
+    }
+
+    // ── Input handlers ─────────────────────────────────────────────────────
+
+    /** Digit pressed */
+    function num(digit) {
+      if (justEvaled) { cur = '0'; justEvaled = false; }
+      if (cur === '0' && digit !== '.') cur = digit;
+      else if (cur.length < 12) cur += digit;
+      updateDisplay();
+    }
+
+    /** Decimal point */
+    function dot() {
+      if (justEvaled) { cur = '0'; justEvaled = false; }
+      if (!cur.includes('.')) cur += '.';
+      updateDisplay();
+    }
+
+    /** Operator (+, −, ×, /) */
+    function op(o) {
+      if (prev && operator && !justEvaled) calculate();
+      prev     = cur;
+      operator = o;
+      cur      = '0';
+      exprEl.textContent = prev + ' ' + o;
+      justEvaled = false;
+    }
+
+    /** Core arithmetic */
+    function calculate() {
+      if (!prev || !operator) return;
+
+      const a = parseFloat(prev);
+      const b = parseFloat(cur);
+      let result;
+
+      switch (operator) {
+        case '+': result = a + b;                         break;
+        case '−': result = a - b;                         break;
+        case '×': result = a * b;                         break;
+        case '/': result = b === 0 ? 'Error' : a / b;    break;
+        default:  return;
+      }
+
+      exprEl.textContent = `${prev} ${operator} ${cur} =`;
+
+      if (result === 'Error') {
+        cur = 'Error';
+      } else {
+        // Trim floating-point noise (e.g. 0.1 + 0.2 → 0.3, not 0.30000000004)
+        cur = parseFloat(result.toFixed(10)).toString();
+      }
+
+      prev     = '';
+      operator = '';
+    }
+
+    /** Equals */
+    function eq() {
+      calculate();
+      justEvaled = true;
+      updateDisplay();
+    }
+
+    /** All Clear */
+    function clr() {
+      cur        = '0';
+      prev       = '';
+      operator   = '';
+      justEvaled = false;
+      exprEl.textContent = '';
+      updateDisplay();
+    }
+
+    /** Toggle positive / negative */
+    function tog() {
+      if (cur !== '0' && cur !== 'Error') {
+        cur = cur.startsWith('-') ? cur.slice(1) : '-' + cur;
+        updateDisplay();
+      }
+    }
+
+    /** Percentage */
+    function pct() {
+      if (cur !== 'Error') {
+        cur = parseFloat((parseFloat(cur) / 100).toFixed(10)).toString();
+        updateDisplay();
+      }
+    }
+
+    // ── Keyboard support ───────────────────────────────────────────────────
+    document.addEventListener('keydown', (e) => {
+      if (e.key >= '0' && e.key <= '9') num(e.key);
+      else if (e.key === '.')                   dot();
+      else if (e.key === '+')                   op('+');
+      else if (e.key === '-')                   op('−');
+      else if (e.key === '*')                   op('×');
+      else if (e.key === '/')  { e.preventDefault(); op('/'); }
+      else if (e.key === 'Enter' || e.key === '=') eq();
+      else if (e.key === 'Escape')              clr();
+      else if (e.key === 'Backspace') {
+        if (cur.length > 1) { cur = cur.slice(0, -1); updateDisplay(); }
+        else { cur = '0'; updateDisplay(); }
+      }
+    });
+  </script>
+
+</body>
+</html>
